@@ -3,11 +3,18 @@
 
   const ns = (globalThis.__IG_VIEWER__ = globalThis.__IG_VIEWER__ || {});
 
+  const IS_INSTAGRAM = /(^|\.)instagram\.com$/i.test(location.hostname);
   const IS_FACEBOOK = /(^|\.)facebook\.com$/i.test(location.hostname);
   const IS_MESSENGER = /(^|\.)messenger\.com$/i.test(location.hostname);
   const IS_THREADS = /(^|\.)threads\.(com|net)$/i.test(location.hostname);
   const IS_X = /(^|\.)(x|twitter)\.com$/i.test(location.hostname);
-  const MIN_IMAGE_WIDTH = IS_FACEBOOK || IS_MESSENGER || IS_X ? 100 : 200;
+  const IS_SOCIAL =
+    IS_INSTAGRAM || IS_FACEBOOK || IS_MESSENGER || IS_THREADS || IS_X;
+  const MIN_IMAGE_WIDTH = IS_SOCIAL
+    ? IS_FACEBOOK || IS_MESSENGER || IS_X
+      ? 100
+      : 200
+    : 64;
 
   const NEXT_LABELS = [
     'next',
@@ -64,15 +71,23 @@
     return id;
   }
 
-  function isCandidateImage(img, isViewerNode) {
+  function isCandidateImage(img, isViewerNode, allowSmallDirect) {
     if (!img || img.tagName !== 'IMG') return false;
     if (isViewerNode && isViewerNode(img)) return false;
+
+    const width = img.clientWidth > 0 ? img.clientWidth : img.naturalWidth || 0;
+    const height =
+      img.clientHeight > 0 ? img.clientHeight : img.naturalHeight || 0;
+
+    if (!IS_SOCIAL && allowSmallDirect) {
+      return width >= 16 || height >= 16;
+    }
+
     if (img.closest('header, nav, [role="navigation"], [role="banner"]')) {
       return false;
     }
     if (IS_X && img.closest('[data-testid="Tweet-User-Avatar"]')) return false;
 
-    const width = img.clientWidth > 0 ? img.clientWidth : img.naturalWidth || 0;
     return width >= MIN_IMAGE_WIDTH;
   }
 
@@ -141,7 +156,42 @@
       if (post) return post;
     }
 
+    if (!IS_SOCIAL) {
+      const main = target.closest('main, [role="main"], figure');
+      if (main) return main;
+    }
+
     return document.body;
+  }
+
+  function extractBackgroundImageUrl(el) {
+    if (!(el instanceof Element)) return '';
+    try {
+      const bg = getComputedStyle(el).backgroundImage;
+      if (!bg || bg === 'none') return '';
+      const match = bg.match(/url\(\s*(['"]?)(.*?)\1\s*\)/i);
+      const url = match && match[2] ? match[2].trim() : '';
+      if (!url || /^data:image\/svg\+xml/i.test(url)) return '';
+      return new URL(url, location.href).toString();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function resolveBackgroundMedia(target, isViewerNode) {
+    let cur = target;
+    let depth = 0;
+    while (cur && cur instanceof Element && cur !== document.body && depth < 5) {
+      if (isViewerNode && isViewerNode(cur)) return null;
+      const rect = cur.getBoundingClientRect();
+      if (rect.width >= 32 && rect.height >= 32) {
+        const bgUrl = extractBackgroundImageUrl(cur);
+        if (bgUrl) return cur;
+      }
+      cur = cur.parentElement;
+      depth++;
+    }
+    return null;
   }
 
   function resolveMedia(target, x, y, context, isViewerNode) {
@@ -166,7 +216,7 @@
     if (
       directImg &&
       context.contains(directImg) &&
-      isCandidateImage(directImg, isViewerNode)
+      isCandidateImage(directImg, isViewerNode, true)
     ) {
       if (videosUnder.length) {
         const imgRect = directImg.getBoundingClientRect();
@@ -187,9 +237,16 @@
       isCandidateImage(img, isViewerNode)
     );
     const imgsUnder = imgs.filter((img) => pointInside(img, x, y));
-    if (!imgsUnder.length) return null;
-    imgsUnder.sort((a, b) => areaOf(b) - areaOf(a));
-    return imgsUnder[0];
+    if (imgsUnder.length) {
+      imgsUnder.sort((a, b) => areaOf(b) - areaOf(a));
+      return imgsUnder[0];
+    }
+
+    if (!IS_SOCIAL) {
+      return resolveBackgroundMedia(target, isViewerNode);
+    }
+
+    return null;
   }
 
   function upgradeImageUrl(url) {
@@ -217,35 +274,49 @@
     return url;
   }
 
+  function parseSrcsetCandidates(srcset) {
+    if (!srcset) return [];
+    return srcset
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const segments = part.split(/\s+/);
+        let url = segments[0];
+        try {
+          url = new URL(url, location.href).toString();
+        } catch (_) {
+          /* ignore */
+        }
+        const descriptor = segments[1] || '';
+        let width = 0;
+        if (descriptor.endsWith('w')) {
+          width = parseFloat(descriptor) || 0;
+        } else if (descriptor.endsWith('x')) {
+          width = (parseFloat(descriptor) || 0) * 1000;
+        }
+        return { url, width };
+      })
+      .filter((c) => c.url);
+  }
+
   function pickBestImageItem(img) {
     const rawFallback = img.currentSrc || img.src || '';
     let bestRaw = rawFallback;
 
-    const srcset = img.getAttribute('srcset');
-    if (srcset) {
-      const candidates = srcset
-        .split(',')
-        .map((part) => part.trim())
-        .filter(Boolean)
-        .map((part) => {
-          const segments = part.split(/\s+/);
-          const url = segments[0];
-          const descriptor = segments[1] || '';
-          let width = 0;
-          if (descriptor.endsWith('w')) {
-            width = parseFloat(descriptor) || 0;
-          } else if (descriptor.endsWith('x')) {
-            width = (parseFloat(descriptor) || 0) * 1000;
-          }
-          return { url, width };
-        })
-        .filter((c) => c.url);
+    const candidates = parseSrcsetCandidates(img.getAttribute('srcset'));
+    if (img.parentElement && img.parentElement.tagName === 'PICTURE') {
+      for (const source of img.parentElement.querySelectorAll('source[srcset]')) {
+        const media = source.getAttribute('media');
+        if (media && !window.matchMedia(media).matches) continue;
+        candidates.push(...parseSrcsetCandidates(source.getAttribute('srcset')));
+      }
+    }
 
-      if (candidates.length) {
-        candidates.sort((a, b) => b.width - a.width);
-        if (candidates[0].url) {
-          bestRaw = candidates[0].url;
-        }
+    if (candidates.length) {
+      candidates.sort((a, b) => b.width - a.width);
+      if (candidates[0].url) {
+        bestRaw = candidates[0].url;
       }
     }
 
@@ -291,6 +362,17 @@
     if (!el) return null;
     if (el.tagName === 'VIDEO') return pickBestVideoItem(el);
     if (el.tagName === 'IMG') return pickBestImageItem(el);
+    if (!IS_SOCIAL) {
+      const bgUrl = extractBackgroundImageUrl(el);
+      if (bgUrl) {
+        const upgraded = upgradeImageUrl(bgUrl);
+        return {
+          type: 'image',
+          url: upgraded,
+          fallbackUrl: upgraded !== bgUrl ? bgUrl : '',
+        };
+      }
+    }
     return null;
   }
 
@@ -360,6 +442,18 @@
   }
 
   function collectMediaItems(context, clickedEl, clickedItem, isViewerNode) {
+    if (
+      !IS_SOCIAL &&
+      clickedEl &&
+      ((clickedEl.tagName !== 'IMG' && clickedEl.tagName !== 'VIDEO') ||
+        clickedEl.closest('header, nav, [role="navigation"], [role="banner"]'))
+    ) {
+      return {
+        items: clickedItem && clickedItem.url ? [clickedItem] : [],
+        list: null,
+      };
+    }
+
     const list = findCarouselList(clickedEl);
     if (list) {
       const items = collectItemList(
@@ -654,10 +748,12 @@
   }
 
   ns.platform = {
+    IS_INSTAGRAM,
     IS_FACEBOOK,
     IS_MESSENGER,
     IS_THREADS,
     IS_X,
+    IS_SOCIAL,
     urlKey,
     upgradeImageUrl,
     pickBestImageItem,

@@ -1,14 +1,5 @@
 const CONTEXT_MENU_ID = 'ig-viewer-open';
-const TARGET_URL_PATTERNS = [
-  'https://www.instagram.com/*',
-  'https://www.facebook.com/*',
-  'https://web.facebook.com/*',
-  'https://www.threads.com/*',
-  'https://www.threads.net/*',
-  'https://www.messenger.com/*',
-  'https://x.com/*',
-  'https://twitter.com/*',
-];
+const TARGET_URL_PATTERNS = ['http://*/*', 'https://*/*', 'file://*/*'];
 
 const MIME_TO_EXT = {
   'image/jpeg': 'jpg',
@@ -18,6 +9,7 @@ const MIME_TO_EXT = {
   'image/gif': 'gif',
   'image/avif': 'avif',
   'image/bmp': 'bmp',
+  'application/pdf': 'pdf',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
   'video/quicktime': 'mov',
@@ -29,14 +21,14 @@ function setupContextMenu() {
     chrome.contextMenus.create(
       {
         id: CONTEXT_MENU_ID,
-        title: '放大檢視照片／影片',
+        title: '放大檢視圖片／影片',
         contexts: ['image', 'video', 'page', 'link'],
         documentUrlPatterns: TARGET_URL_PATTERNS,
       },
       () => {
         if (chrome.runtime.lastError) {
           console.warn(
-            '[放大IG照片] 建立右鍵選單失敗：',
+            '[放大檢視圖片] 建立右鍵選單失敗：',
             chrome.runtime.lastError.message
           );
         }
@@ -66,7 +58,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     () => {
       if (chrome.runtime.lastError) {
         console.warn(
-          '[放大IG照片] 無法開啟檢視器，請重新整理頁面後再試：',
+          '[放大檢視圖片] 無法開啟檢視器，請重新整理頁面後再試：',
           chrome.runtime.lastError.message
         );
       }
@@ -82,7 +74,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .then((downloadId) => sendResponse({ ok: true, downloadId }))
       .catch((error) => {
         const text = error && error.message ? error.message : String(error);
-        console.error('[放大IG照片] 下載失敗:', text);
+        console.error('[放大檢視圖片] 下載失敗:', text);
         sendResponse({ ok: false, error: text });
       });
     return true;
@@ -122,7 +114,7 @@ async function downloadMedia(url, mediaType, customFilename) {
     return await saveUrl(dataUrl, filename);
   } catch (error) {
     console.warn(
-      '[放大IG照片] 改用直接下載網址:',
+      '[放大檢視圖片] 改用直接下載網址:',
       error && error.message ? error.message : error
     );
     const filename = customFilename || buildFilename(url, '', 'image');

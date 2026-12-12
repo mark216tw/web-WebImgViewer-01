@@ -163,12 +163,16 @@
     const isActive = () => viewer.getCurrentToken() === token;
     const onExpandError = (err) => {
       console.warn(
-        '[放大IG照片] 讀取輪播媒體失敗：',
+        '[放大檢視圖片] 讀取輪播媒體失敗：',
         err && err.message ? err.message : err
       );
     };
 
-    if (collected.list && (collected.items.length >= 2 || initialNext)) {
+    if (
+      platform.IS_SOCIAL &&
+      collected.list &&
+      (collected.items.length >= 2 || initialNext)
+    ) {
       const list = collected.list;
       setTimeout(() => {
         platform

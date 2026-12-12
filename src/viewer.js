@@ -93,6 +93,68 @@
     .btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
     .btn:disabled { opacity: 0.48; cursor: wait; }
     .btn.success { background: rgba(46, 160, 67, 0.8); }
+    .btn.menu-open { background: rgba(255, 255, 255, 0.3); }
+    .download-wrap {
+      position: relative;
+      display: flex;
+    }
+    .download-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      min-width: 152px;
+      padding: 6px;
+      border-radius: 12px;
+      background: rgba(24, 24, 28, 0.94);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 5;
+    }
+    .download-menu[hidden] { display: none; }
+    .download-menu-title {
+      padding: 4px 10px 6px;
+      color: rgba(255, 255, 255, 0.55);
+      font: 600 11px/1.2 system-ui, -apple-system, sans-serif;
+      letter-spacing: 0.04em;
+      user-select: none;
+    }
+    .download-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      padding: 8px 10px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: #fff;
+      font: 13px/1.3 system-ui, -apple-system, sans-serif;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .download-option:hover,
+    .download-option:focus-visible {
+      background: rgba(255, 255, 255, 0.16);
+      outline: none;
+    }
+    .download-option-ext {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.55);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .download-divider {
+      height: 1px;
+      margin: 4px 6px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .download-divider[hidden],
+    .download-option[hidden] { display: none; }
     .nav {
       position: fixed; top: 50%; margin-top: -24px;
       width: 48px; height: 48px; z-index: 3;
@@ -215,6 +277,7 @@
     index: 0,
     usedFallback: false,
     downloading: false,
+    downloadMenuOpen: false,
     copying: false,
   };
 
@@ -320,12 +383,63 @@
     copyBtn.setAttribute('aria-label', '複製圖片');
     copyBtn.innerHTML = ICONS.copy;
 
+    const downloadWrap = document.createElement('div');
+    downloadWrap.className = 'download-wrap';
+
     const downloadBtn = document.createElement('button');
     downloadBtn.className = 'btn';
     downloadBtn.type = 'button';
     downloadBtn.title = '下載圖片 (D)';
     downloadBtn.setAttribute('aria-label', '下載圖片');
+    downloadBtn.setAttribute('aria-haspopup', 'menu');
+    downloadBtn.setAttribute('aria-expanded', 'false');
     downloadBtn.innerHTML = ICONS.download;
+
+    const downloadMenu = document.createElement('div');
+    downloadMenu.className = 'download-menu';
+    downloadMenu.setAttribute('role', 'menu');
+    downloadMenu.hidden = true;
+
+    const downloadMenuTitle = document.createElement('div');
+    downloadMenuTitle.className = 'download-menu-title';
+    downloadMenuTitle.textContent = '選擇下載格式';
+    downloadMenu.appendChild(downloadMenuTitle);
+
+    const downloadFormats = [
+      { format: 'jpg', label: 'JPG', ext: '.jpg' },
+      { format: 'png', label: 'PNG', ext: '.png' },
+      { format: 'webp', label: 'WebP', ext: '.webp' },
+      { format: 'pdf', label: 'PDF', ext: '.pdf' },
+    ];
+    for (const item of downloadFormats) {
+      const opt = document.createElement('button');
+      opt.className = 'download-option';
+      opt.type = 'button';
+      opt.setAttribute('role', 'menuitem');
+      opt.dataset.format = item.format;
+      opt.innerHTML =
+        '<span>' +
+        item.label +
+        '</span><span class="download-option-ext">' +
+        item.ext +
+        '</span>';
+      downloadMenu.appendChild(opt);
+    }
+
+    const downloadOriginalDivider = document.createElement('div');
+    downloadOriginalDivider.className = 'download-divider';
+    downloadMenu.appendChild(downloadOriginalDivider);
+
+    const downloadOriginalOpt = document.createElement('button');
+    downloadOriginalOpt.className = 'download-option';
+    downloadOriginalOpt.type = 'button';
+    downloadOriginalOpt.setAttribute('role', 'menuitem');
+    downloadOriginalOpt.dataset.format = 'original';
+    downloadOriginalOpt.innerHTML =
+      '<span>原始格式</span><span class="download-option-ext">ORIG</span>';
+    downloadMenu.appendChild(downloadOriginalOpt);
+
+    downloadWrap.append(downloadBtn, downloadMenu);
 
     const fullscreenBtn = document.createElement('button');
     fullscreenBtn.className = 'btn';
@@ -403,7 +517,7 @@
     const toast = document.createElement('div');
     toast.className = 'toast';
 
-    toolbar.append(rotateBtn, copyBtn, downloadBtn, fullscreenBtn, closeBtn);
+    toolbar.append(rotateBtn, copyBtn, downloadWrap, fullscreenBtn, closeBtn);
     backdrop.append(img, video);
     shadow.append(
       backdrop,
@@ -425,7 +539,11 @@
       toolbar,
       rotateBtn,
       copyBtn,
+      downloadWrap,
       downloadBtn,
+      downloadMenu,
+      downloadOriginalDivider,
+      downloadOriginalOpt,
       fullscreenBtn,
       closeBtn,
       prevBtn,
@@ -441,25 +559,48 @@
     };
 
     backdrop.addEventListener('click', (e) => {
+      if (state.downloadMenuOpen) {
+        closeDownloadMenu();
+        return;
+      }
       if (e.target === backdrop) close();
     });
     rotateBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeDownloadMenu();
       rotate();
     });
-    copyBtn.addEventListener('click', copyMedia);
-    downloadBtn.addEventListener('click', download);
+    copyBtn.addEventListener('click', (e) => {
+      closeDownloadMenu();
+      copyMedia(e);
+    });
+    downloadBtn.addEventListener('click', onDownloadButtonClick);
+    downloadMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const option =
+        e.target instanceof Element
+          ? e.target.closest('.download-option')
+          : null;
+      if (!option) return;
+      const format = option.dataset.format;
+      closeDownloadMenu();
+      if (format) download(null, format);
+    });
+    downloadMenu.addEventListener('pointerdown', (e) => e.stopPropagation());
     fullscreenBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeDownloadMenu();
       toggleFullscreen();
     });
     closeBtn.addEventListener('click', close);
     prevBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeDownloadMenu();
       step(-1);
     });
     nextBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeDownloadMenu();
       step(1);
     });
 
@@ -535,7 +676,13 @@
   function scheduleFullscreenIdle() {
     clearTimeout(fullscreenIdleTimer);
     fullscreenIdleTimer = null;
-    if (!isFullscreen() || pointerOverControls || state.dragging || state.seeking) {
+    if (
+      !isFullscreen() ||
+      pointerOverControls ||
+      state.dragging ||
+      state.seeking ||
+      state.downloadMenuOpen
+    ) {
       return;
     }
     fullscreenIdleTimer = setTimeout(() => {
@@ -544,7 +691,8 @@
         isFullscreen() &&
         !pointerOverControls &&
         !state.dragging &&
-        !state.seeking
+        !state.seeking &&
+        !state.downloadMenuOpen
       ) {
         host.classList.add('ui-idle');
       }
@@ -1125,16 +1273,20 @@
       els.copyBtn.title = '複製目前畫面 (C)';
       els.copyBtn.setAttribute('aria-label', '複製目前畫面');
       const isBlob = !!(item && item.isBlob);
-      els.downloadBtn.title = isBlob ? '下載目前畫面 (D)' : '下載影片 (D)';
+      els.downloadBtn.title = isBlob
+        ? '下載目前畫面（選擇格式） (D)'
+        : '下載影片 (D)';
       els.downloadBtn.setAttribute(
         'aria-label',
         isBlob ? '下載目前畫面' : '下載影片'
       );
+      els.downloadBtn.setAttribute('aria-haspopup', isBlob ? 'menu' : 'false');
     } else {
       els.copyBtn.title = '複製圖片 (C)';
       els.copyBtn.setAttribute('aria-label', '複製圖片');
-      els.downloadBtn.title = '下載圖片 (D)';
+      els.downloadBtn.title = '下載圖片（選擇格式） (D)';
       els.downloadBtn.setAttribute('aria-label', '下載圖片');
+      els.downloadBtn.setAttribute('aria-haspopup', 'menu');
     }
   }
 
@@ -1214,6 +1366,7 @@
     const total = state.items.length;
     if (!total) return;
 
+    closeDownloadMenu();
     cleanupVideo();
 
     state.index = ((index % total) + total) % total;
@@ -1338,6 +1491,7 @@
 
   function close() {
     if (!host) return;
+    closeDownloadMenu();
     exitFullscreen();
     clearFullscreenIdle();
     pointerOverControls = false;
@@ -1364,10 +1518,238 @@
     updateNav();
   }
 
-  function download(e) {
+  function isDirectVideoItem() {
+    if (state.mediaType !== 'video') return false;
+    const currentItem = state.items[state.index];
+    return !!(currentItem && !currentItem.isBlob);
+  }
+
+  function closeDownloadMenu() {
+    if (!state.downloadMenuOpen) return;
+    state.downloadMenuOpen = false;
+    if (els) {
+      els.downloadMenu.hidden = true;
+      els.downloadBtn.classList.remove('menu-open');
+      els.downloadBtn.setAttribute('aria-expanded', 'false');
+    }
+    scheduleFullscreenIdle();
+  }
+
+  function openDownloadMenu() {
+    if (!els || !state.open || state.downloading) return;
+    const isImage = state.mediaType === 'image';
+    els.downloadOriginalDivider.hidden = !isImage;
+    els.downloadOriginalOpt.hidden = !isImage;
+    state.downloadMenuOpen = true;
+    els.downloadMenu.hidden = false;
+    els.downloadBtn.classList.add('menu-open');
+    els.downloadBtn.setAttribute('aria-expanded', 'true');
+    wakeFullscreenUi();
+  }
+
+  function toggleDownloadMenu() {
+    if (state.downloadMenuOpen) {
+      closeDownloadMenu();
+    } else {
+      openDownloadMenu();
+    }
+  }
+
+  function onDownloadButtonClick(e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    if (!state.url || state.downloading) return;
+    if (isDirectVideoItem()) {
+      closeDownloadMenu();
+      download(null, 'original');
+      return;
+    }
+    toggleDownloadMenu();
+  }
+
+  function extractBaseFilename(url, fallbackBase) {
+    try {
+      const parsed = new URL(url, location.href);
+      let name = decodeURIComponent(
+        parsed.pathname.substring(parsed.pathname.lastIndexOf('/') + 1)
+      );
+      name = name.replace(/:[a-z0-9]+$/i, '');
+      name = name.replace(/[\\/:*?"<>|]+/g, '_');
+      name = name.replace(/\.[a-z0-9]{1,8}$/i, '');
+      if (name) return name;
+    } catch (_) {
+      /* ignore */
+    }
+    return fallbackBase || 'photo';
+  }
+
+  function uint8ToBase64(bytes) {
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function base64ToUint8(base64) {
+    const binary = atob(base64);
+    const len = binary.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  }
+
+  function buildSingleImagePdfDataUrl(jpegDataUrl, pixelWidth, pixelHeight) {
+    const commaIdx = jpegDataUrl.indexOf(',');
+    if (commaIdx < 0) throw new Error('JPEG 資料格式錯誤');
+    const jpegBytes = base64ToUint8(jpegDataUrl.slice(commaIdx + 1));
+
+    const ptW = Math.max(1, +(pixelWidth * 0.75).toFixed(2));
+    const ptH = Math.max(1, +(pixelHeight * 0.75).toFixed(2));
+
+    const encoder = new TextEncoder();
+    const parts = [];
+    let totalLen = 0;
+    const pushBytes = (arr) => {
+      parts.push(arr);
+      totalLen += arr.length;
+    };
+    const pushText = (str) => pushBytes(encoder.encode(str));
+
+    pushText('%PDF-1.4\n');
+    pushBytes(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+
+    const offsets = [0];
+
+    offsets.push(totalLen);
+    pushText('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+    offsets.push(totalLen);
+    pushText('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+    offsets.push(totalLen);
+    pushText(
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' +
+        ptW +
+        ' ' +
+        ptH +
+        '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n'
+    );
+
+    offsets.push(totalLen);
+    pushText(
+      '4 0 obj\n<< /Type /XObject /Subtype /Image /Width ' +
+        pixelWidth +
+        ' /Height ' +
+        pixelHeight +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' +
+        jpegBytes.length +
+        ' >>\nstream\n'
+    );
+    pushBytes(jpegBytes);
+    pushText('\nendstream\nendobj\n');
+
+    const contentStream = 'q ' + ptW + ' 0 0 ' + ptH + ' 0 0 cm /Im0 Do Q\n';
+    const contentBytes = encoder.encode(contentStream);
+    offsets.push(totalLen);
+    pushText(
+      '5 0 obj\n<< /Length ' + contentBytes.length + ' >>\nstream\n'
+    );
+    pushBytes(contentBytes);
+    pushText('endstream\nendobj\n');
+
+    const xrefOffset = totalLen;
+    pushText('xref\n0 6\n0000000000 65535 f \n');
+    for (let i = 1; i <= 5; i++) {
+      pushText(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
+    }
+    pushText(
+      'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' +
+        xrefOffset +
+        '\n%%EOF\n'
+    );
+
+    const pdfBytes = new Uint8Array(totalLen);
+    let pos = 0;
+    for (const part of parts) {
+      pdfBytes.set(part, pos);
+      pos += part.length;
+    }
+    return 'data:application/pdf;base64,' + uint8ToBase64(pdfBytes);
+  }
+
+  function renderSourceToFormatDataUrl(sourceEl, width, height, format) {
+    if (!width || !height) {
+      throw new Error('圖片尺寸無效');
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('無法建立畫布');
+
+    if (format === 'jpg' || format === 'pdf') {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+    }
+    ctx.drawImage(sourceEl, 0, 0, width, height);
+
+    if (format === 'jpg') {
+      return canvas.toDataURL('image/jpeg', 0.92);
+    }
+    if (format === 'png') {
+      return canvas.toDataURL('image/png');
+    }
+    if (format === 'webp') {
+      return canvas.toDataURL('image/webp', 0.92);
+    }
+    if (format === 'pdf') {
+      const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      return buildSingleImagePdfDataUrl(jpegDataUrl, width, height);
+    }
+    throw new Error('不支援的格式：' + format);
+  }
+
+  function fetchSourceImageDataUrl(url) {
+    if (url.startsWith('data:')) return Promise.resolve(url);
+    return new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage(
+        { type: 'IG_VIEWER_FETCH_DATA_URL', url },
+        (response) => {
+          if (chrome.runtime.lastError) {
+            reject(new Error(chrome.runtime.lastError.message));
+            return;
+          }
+          if (!response || !response.ok || !response.dataUrl) {
+            reject(
+              new Error(
+                response && response.error ? response.error : '無法讀取圖片'
+              )
+            );
+            return;
+          }
+          resolve(response.dataUrl);
+        }
+      );
+    });
+  }
+
+  function loadImageElement(src) {
+    return new Promise((resolve, reject) => {
+      const temp = new Image();
+      temp.onload = () => resolve(temp);
+      temp.onerror = () => reject(new Error('圖片解碼失敗'));
+      temp.src = src;
+    });
+  }
+
+  function download(e, format) {
     if (e && e.stopPropagation) e.stopPropagation();
     if (!state.url || state.downloading) return;
 
+    const targetFormat = format || 'original';
     const currentItem = state.items[state.index];
     const isBlobVideo =
       state.mediaType === 'video' && (!currentItem || currentItem.isBlob);
@@ -1408,37 +1790,75 @@
     };
 
     if (isBlobVideo) {
+      const videoFormat = targetFormat === 'original' ? 'png' : targetFormat;
       const targetVideo =
         state.videoMode === 'mirror' &&
         state.sourceVideo &&
         state.sourceVideo.readyState >= 2
           ? state.sourceVideo
           : els.video;
-      const dataUrl = captureSnapshotDataUrl(targetVideo);
-      if (!dataUrl) {
-        finish(false, '無法擷取目前影片畫面');
-        return;
+      try {
+        const dataUrl = renderSourceToFormatDataUrl(
+          targetVideo,
+          targetVideo ? targetVideo.videoWidth : 0,
+          targetVideo ? targetVideo.videoHeight : 0,
+          videoFormat
+        );
+        sendDownload(
+          {
+            type: 'IG_VIEWER_DOWNLOAD',
+            url: dataUrl,
+            mediaType: 'image',
+            filename: 'video-frame-' + Date.now() + '.' + videoFormat,
+          },
+          '已下載目前影片畫面 (' + videoFormat.toUpperCase() + ')'
+        );
+      } catch (err) {
+        finish(
+          false,
+          err && err.message ? err.message : '無法擷取目前影片畫面'
+        );
       }
+      return;
+    }
+
+    if (state.mediaType === 'video' || targetFormat === 'original') {
       sendDownload(
         {
           type: 'IG_VIEWER_DOWNLOAD',
-          url: dataUrl,
-          mediaType: 'image',
-          filename: 'video-frame-' + Date.now() + '.png',
+          url: state.url,
+          mediaType: state.mediaType,
         },
-        '已下載目前影片畫面'
+        '已開始下載'
       );
       return;
     }
 
-    sendDownload(
-      {
-        type: 'IG_VIEWER_DOWNLOAD',
-        url: state.url,
-        mediaType: state.mediaType,
-      },
-      '已開始下載'
-    );
+    const baseName = extractBaseFilename(state.url, 'photo');
+    fetchSourceImageDataUrl(state.url)
+      .then((dataUrl) => loadImageElement(dataUrl))
+      .then((imgEl) =>
+        renderSourceToFormatDataUrl(
+          imgEl,
+          imgEl.naturalWidth,
+          imgEl.naturalHeight,
+          targetFormat
+        )
+      )
+      .then((convertedDataUrl) => {
+        sendDownload(
+          {
+            type: 'IG_VIEWER_DOWNLOAD',
+            url: convertedDataUrl,
+            mediaType: 'image',
+            filename: baseName + '.' + targetFormat,
+          },
+          '已開始下載 ' + targetFormat.toUpperCase()
+        );
+      })
+      .catch((err) => {
+        finish(false, err && err.message ? err.message : String(err));
+      });
   }
 
   function dataUrlToPngBlob(dataUrl) {
@@ -1549,7 +1969,9 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      if (isFullscreen()) {
+      if (state.downloadMenuOpen) {
+        closeDownloadMenu();
+      } else if (isFullscreen()) {
         exitFullscreen();
       } else {
         close();
@@ -1641,7 +2063,7 @@
     if (e.key === 'd' || e.key === 'D') {
       e.preventDefault();
       e.stopPropagation();
-      download();
+      onDownloadButtonClick();
       return;
     }
 

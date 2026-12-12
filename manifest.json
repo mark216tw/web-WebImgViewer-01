@@ -1,42 +1,21 @@
 {
   "manifest_version": 3,
-  "name": "放大IG、FB、Threads、Messenger與X照片與影片",
-  "version": "1.5.0",
-  "description": "在 Instagram、Facebook、Threads、X 貼文或 FB Messenger 聊天的照片與影片上按右鍵選擇放大檢視，支援全螢幕、滑鼠滾輪縮放、拖曳平移、雙擊縮放、旋轉、播放控制、複製與下載。",
+  "name": "放大檢視圖片",
+  "version": "1.6.0",
+  "description": "支援一般網頁與 IG、FB、Threads、X、FB Messenger 的圖片或影片右鍵放大檢視，並支援多格式下載（JPG、PNG、WebP、PDF）。",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
   "permissions": ["downloads", "contextMenus"],
-  "host_permissions": [
-    "https://*.cdninstagram.com/*",
-    "https://*.fbcdn.net/*",
-    "https://*.twimg.com/*",
-    "https://www.instagram.com/*",
-    "https://www.facebook.com/*",
-    "https://web.facebook.com/*",
-    "https://www.threads.com/*",
-    "https://www.threads.net/*",
-    "https://www.messenger.com/*",
-    "https://x.com/*",
-    "https://twitter.com/*"
-  ],
+  "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "src/background.js"
   },
   "content_scripts": [
     {
-      "matches": [
-        "https://www.instagram.com/*",
-        "https://www.facebook.com/*",
-        "https://web.facebook.com/*",
-        "https://www.threads.com/*",
-        "https://www.threads.net/*",
-        "https://www.messenger.com/*",
-        "https://x.com/*",
-        "https://twitter.com/*"
-      ],
+      "matches": ["<all_urls>"],
       "js": ["src/platform.js", "src/viewer.js", "src/content.js"],
       "run_at": "document_idle"
     }
