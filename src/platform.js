@@ -100,7 +100,9 @@
 
     const width =
       video.clientWidth > 0 ? video.clientWidth : video.videoWidth || 0;
-    if (width < MIN_IMAGE_WIDTH) return false;
+    // Portrait Reels can be narrower than the image cutoff in a small window.
+    const isPortraitReel = IS_INSTAGRAM && width >= 64 && video.clientHeight >= MIN_IMAGE_WIDTH;
+    if (width < MIN_IMAGE_WIDTH && !isPortraitReel) return false;
 
     const hasSource = !!(
       video.currentSrc ||
@@ -116,15 +118,17 @@
     return (el.clientWidth || 0) * (el.clientHeight || 0);
   }
 
-  function rectsOverlapClosely(a, b) {
+  function rectsOverlapClosely(a, b, requireSimilarSize = false) {
     if (!a || !b || a.width <= 0 || a.height <= 0 || b.width <= 0 || b.height <= 0) {
       return false;
     }
     const interW = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
     const interH = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
     const interArea = interW * interH;
-    const minArea = Math.min(a.width * a.height, b.width * b.height);
-    return minArea > 0 && interArea / minArea >= 0.7;
+    const area = (requireSimilarSize ? Math.max : Math.min)(
+      a.width * a.height, b.width * b.height
+    );
+    return interArea / area >= 0.7;
   }
 
   function pointInside(img, x, y) {
@@ -249,31 +253,86 @@
     return null;
   }
 
+  const CONTEXT_CONTROL_SELECTOR =
+    'a[href], button, input, textarea, select, [role="button"], [role="link"], [contenteditable]:not([contenteditable="false"])';
+
+  function isVisibleContextMedia(el, x, y) {
+    return pointInside(el, x, y) &&
+      (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+  }
+
+  function resolveInstagramVideo(target, x, y, isViewerNode, control, stack) {
+    const matches = (el) =>
+      isCandidateVideo(el, isViewerNode) && isVisibleContextMedia(el, x, y);
+
+    const direct = target.closest('video');
+    if (direct && matches(direct)) return direct;
+
+    const surfaces = [];
+    // Stay near the clicked player and never search beyond its post or dialog.
+    for (let el = target; el && surfaces.length < 6; el = el.parentElement) {
+      if (el.matches('body, html, main, [role="main"]')) break;
+      surfaces.push(el);
+      if (el.matches('article, [role="article"], [role="dialog"]')) break;
+    }
+    if (!surfaces.length) return null;
+    const scope = surfaces[surfaces.length - 1];
+    const controlRect = control?.matches('button, [role="button"]')
+      ? control.getBoundingClientRect()
+      : null;
+    const surfaceRects = surfaces.map((el) => el.getBoundingClientRect());
+    const isImage = !!target.closest('img');
+    const hasText = !!target.textContent.trim();
+    const matchesSurface = (video) => {
+      if (!matches(video)) return false;
+      const rect = video.getBoundingClientRect();
+      if (control && !control.contains(video) && !rectsOverlapClosely(rect, controlRect, true)) {
+        return false;
+      }
+      if ((isImage || (hasText && !target.contains(video))) &&
+          !rectsOverlapClosely(rect, surfaceRects[0], true)) {
+        return false;
+      }
+      return true;
+    };
+
+    const stacked = stack.find((el) => scope.contains(el) && matchesSurface(el));
+    if (stacked) return stacked;
+
+    // Pointer-transparent videos are omitted from elementsFromPoint(). Match
+    // the player surface, not just any video whose box happens to be nearby.
+    return Array.from(scope.querySelectorAll('video')).find((video) =>
+      matchesSurface(video) && surfaceRects.some((rect) =>
+        rectsOverlapClosely(rect, video.getBoundingClientRect(), true)
+      )
+    ) || null;
+  }
+
   function resolveInstagramContextMedia(target, x, y, isViewerNode) {
-    if (!IS_INSTAGRAM || !target || target.closest('img, video')) return null;
-    const control = target.closest(
-      'a[href], button, input, textarea, select, [role="button"], [role="link"], [contenteditable]:not([contenteditable="false"])'
-    );
+    if (!IS_INSTAGRAM || !target) return null;
+    const control = target.closest(CONTEXT_CONTROL_SELECTOR);
+    const stack = document.elementsFromPoint(x, y);
+    const video = resolveInstagramVideo(target, x, y, isViewerNode, control, stack);
+    if (video) return video;
+
+    if (target.closest('img, video')) return null;
     if (target.textContent.trim()) return null;
 
     const matches = (el) =>
       (!control || control.contains(el)) &&
-      (isCandidateImage(el, isViewerNode) || isCandidateVideo(el, isViewerNode)) &&
-      (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      isCandidateImage(el, isViewerNode) && isVisibleContextMedia(el, x, y);
 
     const wrapper = target.parentElement;
     if (!wrapper || wrapper === document.body) return null;
-    const stacked = document.elementsFromPoint(x, y).find(
-      (el) => wrapper.contains(el) && matches(el)
-    );
+    const stacked = stack.find((el) => wrapper.contains(el) && matches(el));
     if (stacked) return stacked;
 
     // Instagram can disable pointer events on the image itself. In that case
     // only consider media that fills the wrapper or its positioned overlay.
     const scope = getComputedStyle(target).position === 'absolute' ? wrapper : target;
     const rect = target.getBoundingClientRect();
-    return Array.from(scope.querySelectorAll('img, video')).find((el) => {
-      if (!matches(el) || !pointInside(el, x, y)) return false;
+    return Array.from(scope.querySelectorAll('img')).find((el) => {
+      if (!matches(el)) return false;
       const mediaRect = el.getBoundingClientRect();
       return ['top', 'right', 'bottom', 'left'].every(
         (edge) => Math.abs(rect[edge] - mediaRect[edge]) <= 4
