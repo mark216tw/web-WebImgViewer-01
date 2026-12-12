@@ -20,7 +20,7 @@
 
 ## 安裝方式
 
-1. 前往 [GitHub Releases](https://github.com/mark216tw/web-InstagramImgViewer-01/releases/latest)，下載「Source code (zip)」並解壓縮，或執行 `git clone https://github.com/mark216tw/web-InstagramImgViewer-01.git`。
+1. 前往 [GitHub Releases](https://github.com/mark216tw/web-WebImgViewer-01/releases/latest)，下載「Source code (zip)」並解壓縮，或執行 `git clone https://github.com/mark216tw/web-WebImgViewer-01.git`。
 2. 開啟 Chrome，前往 `chrome://extensions/`。
 3. 開啟右上角的「開發人員模式」。
 4. 點擊「載入未封裝項目」，選擇含有 `manifest.json` 的資料夾。
