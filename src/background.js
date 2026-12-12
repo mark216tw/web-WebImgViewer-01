@@ -22,7 +22,7 @@ function setupContextMenu() {
       {
         id: CONTEXT_MENU_ID,
         title: '放大檢視圖片／影片',
-        contexts: ['image', 'video', 'page', 'link'],
+        contexts: ['image', 'video'],
         documentUrlPatterns: TARGET_URL_PATTERNS,
       },
       () => {

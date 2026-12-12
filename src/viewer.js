@@ -84,16 +84,17 @@
     }
     .btn {
       display: flex; align-items: center; justify-content: center;
-      width: 42px; height: 42px; padding: 0; border: none; border-radius: 50%;
-      background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer;
-      transition: background 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+      width: 32px; height: 32px; padding: 0; border: 1px solid rgba(139, 139, 149, 0.65); border-radius: 50%;
+      background: rgba(52, 52, 58, 0.55); color: #fff; cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      transition: background 0.15s ease, transform 0.15s ease;
     }
-    .btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.3); }
+    .btn svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)); }
+    .btn:hover:not(:disabled), .btn.menu-open { background: rgba(76, 76, 84, 0.65); }
     .btn:active:not(:disabled) { transform: scale(0.94); }
-    .btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-    .btn:disabled { opacity: 0.48; cursor: wait; }
-    .btn.success { background: rgba(46, 160, 67, 0.8); }
-    .btn.menu-open { background: rgba(255, 255, 255, 0.3); }
+    .btn:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+    .btn:disabled { color: #a9a9b2; cursor: wait; }
+    .btn.success, .btn.success:hover:not(:disabled) { background: rgba(33, 110, 57, 0.65); }
     .download-wrap {
       position: relative;
       display: flex;
@@ -156,8 +157,8 @@
     .download-divider[hidden],
     .download-option[hidden] { display: none; }
     .nav {
-      position: fixed; top: 50%; margin-top: -24px;
-      width: 48px; height: 48px; z-index: 3;
+      position: fixed; top: 50%; margin-top: -19px;
+      width: 38px; height: 38px; z-index: 3;
     }
     .nav-prev { left: 16px; }
     .nav-next { right: 16px; }
@@ -177,8 +178,7 @@
       display: flex; align-items: center; gap: 10px;
       width: min(520px, calc(100vw - 32px));
       padding: 8px 14px; border-radius: 999px;
-      background: rgba(20, 20, 24, 0.82);
-      backdrop-filter: blur(8px);
+      background: rgba(36, 36, 40, 0.5);
       box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
       color: #fff; font: 12px/1 system-ui, -apple-system, sans-serif;
       z-index: 3;
@@ -187,7 +187,7 @@
     .video-controls[hidden] { display: none; }
     .vc-btn {
       display: flex; align-items: center; justify-content: center;
-      width: 32px; height: 32px; padding: 0; border: none; border-radius: 50%;
+      width: 26px; height: 26px; padding: 0; border: none; border-radius: 50%;
       background: transparent; color: #fff; cursor: pointer; flex-shrink: 0;
       transition: background 0.15s ease;
     }

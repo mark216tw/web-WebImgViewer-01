@@ -249,6 +249,38 @@
     return null;
   }
 
+  function resolveInstagramContextMedia(target, x, y, isViewerNode) {
+    if (!IS_INSTAGRAM || !target || target.closest('img, video')) return null;
+    const control = target.closest(
+      'a[href], button, input, textarea, select, [role="button"], [role="link"], [contenteditable]:not([contenteditable="false"])'
+    );
+    if (target.textContent.trim()) return null;
+
+    const matches = (el) =>
+      (!control || control.contains(el)) &&
+      (isCandidateImage(el, isViewerNode) || isCandidateVideo(el, isViewerNode)) &&
+      (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+
+    const wrapper = target.parentElement;
+    if (!wrapper || wrapper === document.body) return null;
+    const stacked = document.elementsFromPoint(x, y).find(
+      (el) => wrapper.contains(el) && matches(el)
+    );
+    if (stacked) return stacked;
+
+    // Instagram can disable pointer events on the image itself. In that case
+    // only consider media that fills the wrapper or its positioned overlay.
+    const scope = getComputedStyle(target).position === 'absolute' ? wrapper : target;
+    const rect = target.getBoundingClientRect();
+    return Array.from(scope.querySelectorAll('img, video')).find((el) => {
+      if (!matches(el) || !pointInside(el, x, y)) return false;
+      const mediaRect = el.getBoundingClientRect();
+      return ['top', 'right', 'bottom', 'left'].every(
+        (edge) => Math.abs(rect[edge] - mediaRect[edge]) <= 4
+      );
+    }) || null;
+  }
+
   function upgradeImageUrl(url) {
     if (!url) return url;
     try {
@@ -762,6 +794,7 @@
     resolvePostContext,
     resolveImage: resolveMedia,
     resolveMedia,
+    resolveInstagramContextMedia,
     collectImageItems: collectMediaItems,
     collectMediaItems,
     findCarouselButton,

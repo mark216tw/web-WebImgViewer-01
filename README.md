@@ -6,7 +6,7 @@
 
 ## 功能
 
-- 在一般網頁或 Instagram／Facebook／Threads／X／FB Messenger 的圖片或影片上按右鍵，選擇「放大檢視圖片／影片」即可開啟檢視器。一般網頁也支援 `<picture>` 和可偵測的 CSS 背景圖。
+- 在一般網頁或 Instagram／Facebook／Threads／X／FB Messenger 上，對圖片或影片按右鍵，即可選擇「放大檢視圖片／影片」。Instagram 的媒體若被透明圖層蓋住，擴充功能會在辨識到媒體後顯示自己的選單。在空白處、文字或純文字連結上按右鍵時，不會顯示這個選項。
 - 滑鼠滾輪縮放（1x ~ 8x），以游標位置為中心，底部即時顯示縮放倍率與角度
 - 放大後可按住拖曳平移畫面（拖曳過程以 GPU `translate3d` 平移，避免重複排版）
 - 雙擊圖片或影片在 1x 與 2x 之間快速切換，按 `0` 重置視圖，按 `Esc` 關閉
@@ -20,7 +20,7 @@
 
 ## 安裝方式
 
-1. 從 [GitHub 下載 ZIP](https://github.com/mark216tw/web-InstagramImgViewer-01/archive/refs/heads/main.zip) 並解壓縮，或執行 `git clone https://github.com/mark216tw/web-InstagramImgViewer-01.git`。
+1. 前往 [GitHub Releases](https://github.com/mark216tw/web-InstagramImgViewer-01/releases/latest)，下載「Source code (zip)」並解壓縮，或執行 `git clone https://github.com/mark216tw/web-InstagramImgViewer-01.git`。
 2. 開啟 Chrome，前往 `chrome://extensions/`。
 3. 開啟右上角的「開發人員模式」。
 4. 點擊「載入未封裝項目」，選擇含有 `manifest.json` 的資料夾。
@@ -62,8 +62,8 @@ Instagram 支援一般貼文頁（`/p/`、`/reel/`、`/tv/`）以及動態牆上
 
 ## 運作原理
 
-- `background.js` 會在安裝或啟動時註冊右鍵選單項目「放大檢視圖片／影片」，點擊後透過 `chrome.tabs.sendMessage` 通知對應分頁的 `content.js`。
-- `content.js` 以 `document_idle` 注入頁面，在 `contextmenu` 事件中記錄右鍵目標與座標；收到開啟指令後透過 `platform.js` 找出對應圖片或影片（包含 `<picture>` 與 CSS `background-image`），再交由 `viewer.js` 開啟 Shadow DOM 覆蓋層，避免樣式與頁面互相干擾。
+- `background.js` 會在安裝或啟動時註冊僅適用於 Chrome 原生圖片與影片情境的右鍵選單項目「放大檢視圖片／影片」，點擊後透過 `chrome.tabs.sendMessage` 通知對應分頁的 `content.js`。
+- `content.js` 以 `document_idle` 注入頁面，在 `contextmenu` 事件中記錄右鍵目標與座標；若 `platform.js` 偵測到 Instagram 圖層下的媒體，則直接顯示頁內右鍵選單。選取後交由 `viewer.js` 開啟 Shadow DOM 覆蓋層，避免樣式與頁面互相干擾。
 - 覆蓋層使用 `transform` 實作縮放、平移與旋轉，並限制平移範圍避免圖片被拖出畫面。
 - 複製與多格式下載時，`viewer.js` 透過 `chrome.runtime.sendMessage` 通知 `background.js` 讀取原始圖片，再以 Canvas 轉檔為 JPG／PNG／WebP 或封裝為 PDF 後呼叫下載。
 - `background.js` 先嘗試以 `fetch`（帶入登入 Cookie）取得圖片並轉為 data URL 後下載；若失敗則改為直接以圖片網址下載。
@@ -78,14 +78,18 @@ Instagram 支援一般貼文頁（`/p/`、`/reel/`、`/tv/`）以及動態牆上
 
 ## 注意事項
 
-- 支援一般 HTTP／HTTPS 網頁與已授權的本機檔案。Chrome 內部頁面（例如 `chrome://`）無法注入內容腳本。
+- 支援一般 HTTP／HTTPS 網頁與已授權的本機檔案。一般網頁上的純 CSS 背景圖不會出現擴充功能的右鍵選項。Chrome 內部頁面（例如 `chrome://`）無法注入內容腳本。
 - Instagram／Facebook／Threads／X／Messenger 若調整頁面結構，可能影響圖片偵測，需更新 `src/platform.js` 中的選擇邏輯。
 - Messenger 聊天室中的圖片以單張檢視開啟，暫不支援同一則訊息的多圖輪播。
 - 請尊重圖片著作權，下載內容僅供個人使用。
 
 ## 版本
 
-目前版本：`1.6.0`。此版本新增一般網頁媒體檢視、`<picture>` 與 CSS 背景圖偵測，以及多格式下載選單。
+目前版本：`1.6.1`。
+
+- Chrome 原生右鍵選項只在圖片或影片上顯示，不再出現在空白處、文字或純文字連結上。
+- Instagram 的圖片或影片被透明圖層遮住時，辨識到媒體後會顯示頁內右鍵選單。
+- 縮小檢視器的工具列、切換與影片播放按鈕，並提高影片控制列的透明度，減少對畫面的遮擋。
 
 ## 授權
 

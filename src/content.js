@@ -6,8 +6,11 @@
 
   const { platform, viewer } = ns;
   let lastContextClick = null;
+  let closeContextMenu = null;
 
   function onContextMenu(e) {
+    closeContextMenu?.();
+    lastContextClick = null;
     if (viewer.isOpen()) return;
     const target =
       e.target instanceof Element
@@ -15,6 +18,18 @@
         : e.target && e.target.parentElement
           ? e.target.parentElement
           : null;
+
+    if (e.button === 2 && e.cancelable && platform.IS_INSTAGRAM) {
+      const mediaEl = platform.resolveInstagramContextMedia(
+        target, e.clientX, e.clientY, viewer.isViewerNode
+      );
+      if (mediaEl && platform.pickBestMediaItem(mediaEl)?.url) {
+        e.preventDefault();
+        showContextMenu(e.clientX, e.clientY, mediaEl);
+        return;
+      }
+    }
+
     lastContextClick = {
       target,
       clientX: e.clientX,
@@ -22,16 +37,73 @@
     };
   }
 
-  function openFromContext(fallbackSrcUrl, fallbackMediaType) {
+  function showContextMenu(x, y, mediaEl) {
+    const host = document.createElement('div');
+    host.style.cssText = 'all: initial; position: fixed; inset: 0 auto auto 0; margin: 0; padding: 0; border: 0; background: transparent; z-index: 2147483647;';
+    const shadow = host.attachShadow({ mode: 'closed' });
+    const style = document.createElement('style');
+    style.textContent = `
+      button {
+        display: block; max-width: calc(100vw - 16px); padding: 9px 14px;
+        border: 1px solid #666; border-radius: 8px;
+        background: #242428; color: #fff; cursor: pointer;
+        font: 14px/1.4 system-ui, sans-serif;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+      }
+      button:hover { background: #3c3c42; }
+      button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+    `;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '放大檢視圖片／影片';
+    shadow.append(style, button);
+    if (host.showPopover) host.popover = 'manual';
+    document.documentElement.append(host);
+    if (host.showPopover) host.showPopover();
+
+    const rect = host.getBoundingClientRect();
+    host.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
+    host.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`;
+
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    const close = () => {
+      controller.abort();
+      host.remove();
+      closeContextMenu = null;
+    };
+    closeContextMenu = close;
+    window.addEventListener('pointerdown', (event) => {
+      if (!event.composedPath().includes(host)) close();
+    }, options);
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      close();
+    }, options);
+    window.addEventListener('scroll', close, options);
+    for (const type of ['resize', 'blur']) {
+      window.addEventListener(type, close, { signal: controller.signal });
+    }
+    button.addEventListener('blur', close, { signal: controller.signal });
+    button.addEventListener('click', () => {
+      close();
+      if (mediaEl.isConnected) openFromContext('', '', mediaEl);
+    }, { signal: controller.signal });
+    button.focus({ preventScroll: true });
+  }
+
+  function openFromContext(fallbackSrcUrl, fallbackMediaType, contextMedia = null) {
     if (viewer.isOpen()) return;
 
     const click = lastContextClick;
     lastContextClick = null;
 
-    let context = null;
-    let mediaEl = null;
+    let mediaEl = contextMedia;
+    let context = mediaEl ? platform.resolvePostContext(mediaEl) : null;
 
-    if (click) {
+    if (!mediaEl && click) {
       const target =
         click.target && click.target.isConnected
           ? click.target
