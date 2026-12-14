@@ -558,12 +558,10 @@
       toast,
     };
 
-    backdrop.addEventListener('click', (e) => {
+    backdrop.addEventListener('click', () => {
       if (state.downloadMenuOpen) {
         closeDownloadMenu();
-        return;
       }
-      if (e.target === backdrop) close();
     });
     rotateBtn.addEventListener('click', (e) => {
       e.stopPropagation();

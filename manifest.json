@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "放大檢視圖片",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "支援一般網頁與 IG、FB、Threads、X、FB Messenger 的圖片或影片右鍵放大檢視，並支援多格式下載（JPG、PNG、WebP、PDF）。",
   "icons": {
     "16": "icons/icon16.png",
